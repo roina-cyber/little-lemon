@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<section>
+  <article>
+    <h1>Make a reservation</h1>
+    <div class="row">
+      <div class="column">
+        <form method="POST" id="form">
+          {% csrf_token %}
+          <p>
+            <label for="first_name">Name:</label>
+            <input type="text" placeholder="Your Name" maxlength="200" required id="first_name" name="first_name">
+          </p>
+
+          <label for="reservation_date">Reservation date:</label>
+          <input type="date" id="reservation_date" name="reservation_date" value="{{ today|date:'Y-m-d' }}">
+
+          <p>
+            <label for="reservation_slot">Reservation time:</label>
+            <select id="reservation_slot" name="reservation_slot">
+              <option value="0" disabled selected>Select time</option>
+            </select>
+          </p>
+          <button type="submit" id="button">Reserve</button>
+        </form>
+      </div>
+
+      <div class="column">
+        <h2>Bookings For <span id="today"></span></h2>
+        <div id="bookings"></div>
+      </div>
+    </div>
+  </article>
+</section>
+
+<script>
+  // Format hour to AM/PM
+  function formatTime(hour) {
+    const ampm = hour < 12 ? 'AM' : 'PM';
+    const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+    return `${hour12} ${ampm}`;
+  }
+
+  // Populate time dropdown
+  function populateReservationTimes(reservedSlots = []) {
+    const select = document.getElementById('reservation_slot');
+    let options = '<option value="0" disabled selected>Select time</option>';
+
+    for (let hour = 11; hour <= 19; hour++) {
+      const label = formatTime(hour);
+      if (reservedSlots.includes(hour)) {
+        options += `<option value="${hour}" disabled>${label}</option>`;
+      } else {
+        options += `<option value="${hour}">${label}</option>`;
+      }
+    }
+
+    select.innerHTML = options;
+  }
+
+  // Fetch bookings for selected date
+  function getBookings() {
+    const date = document.getElementById('reservation_date').value;
+    document.getElementById('today').innerText = date;
+
+    fetch("{% url 'bookings' %}" + '?date=' + date)
+            .then(r => r.json())
+            .then(data => {
+              let reserved_slots = [];
+              let bookingsHTML = '';
+
+              for (const item of data) {
+                const slot = parseInt(item.fields.reservation_slot);
+                reserved_slots.push(slot);
+                bookingsHTML += `<p>${item.fields.first_name} - ${formatTime(slot)}</p>`;
+              }
+
+              if (!bookingsHTML) {
+                bookingsHTML = "No bookings";
+              }
+
+              document.getElementById('bookings').innerHTML = bookingsHTML;
+              populateReservationTimes(reserved_slots);
+            });
+  }
+
+  // Submit reservation
+  document.getElementById('button').addEventListener('click', function (e) {
+    e.preventDefault();
+    const formdata = {
+      first_name: document.getElementById('first_name').value,
+      reservation_date: document.getElementById('reservation_date').value,
+      reservation_slot: parseInt(document.getElementById('reservation_slot').value),
+    };
+
+    fetch("{% url 'bookings' %}", {
+      method: 'post',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+      },
+      body: JSON.stringify(formdata)
+    })
+            .then(response => {
+              if (!response.ok) {
+                alert("Failed to book. Please try again.");
+                return;
+              }
+              return response.text();
+            })
+            .then(() => {
+              getBookings();
+            });
+  });
+
+  // Initial page setup
+  document.addEventListener('DOMContentLoaded', () => {
+    const today = new Date();
+    const formatted = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}-${today.getDate().toString().padStart(2, "0")}`;
+    document.getElementById('reservation_date').value = formatted;
+
+    getBookings();
+    document.getElementById('reservation_date').addEventListener('change', getBookings);
+  });
+</script>
+{% endblock %}
